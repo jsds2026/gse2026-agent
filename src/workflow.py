@@ -59,30 +59,62 @@ class WorkflowResult:
         return "\n".join(lines)
 
 
+def _wait_phone_answer(task_id: str, timeout: int = 300, interval: float = 1.0) -> str:
+    """轮询 phone.json，等手机看板上真的点了按钮。
+
+    超时按"取消"处理——保守原则：没等到明确确认就不做破坏性操作。
+    """
+    import time
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        gw = PhoneGateway()  # 每次重新读盘，看到手机写入的最新状态
+        for req in gw.state.get("pending_confirm", []):
+            if req.get("task_id") == task_id and req.get("status") == "answered":
+                return req.get("answer") or "取消"
+        time.sleep(interval)
+    PhoneGateway().answer_confirm(task_id, "取消")
+    return "取消"
+
+
 def run_workflow(
     *,
     fresh: bool = False,
     user_confirm_submit: bool = True,
     user_confirm_send: bool = True,
     use_llm: bool = True,
+    wait_phone: bool = False,
+    wait_timeout: int = 300,
+    reset_backends: bool = False,
 ) -> WorkflowResult:
     """执行完整能力组合流程。两个 confirm 参数模拟"用户是否确认"。
 
     use_llm=False 时跳过模型调用（用于纯状态机测试，不花 Token）。
+    wait_phone=True 时不替用户作答，而是把确认请求挂到手机看板上，
+    阻塞等待手机上真的点了"确认/取消"（最多 wait_timeout 秒）。
+    reset_backends=True 时重置模拟邮箱和 ehall 的状态（演示前用，避免
+    上一轮已发送/已提交导致幂等状态机拒绝），但不动手机看板的任务。
     """
     result = WorkflowResult()
 
     # 初始化各模块（共享同一批模拟数据）
     if is_stale():
         build_index()
-    mail = MockSmail(fresh=fresh)
-    eh = MockEhall(fresh=fresh)
+    mail = MockSmail(fresh=fresh or reset_backends)
+    eh = MockEhall(fresh=fresh or reset_backends)
     phone = PhoneGateway(fresh=fresh)
 
-    # 步骤 1：从手机发起任务（手机端联动）
-    task = phone.submit_task("办理奖学金申请", "收到教务处通知，需补材料并回邮件")
+    # 步骤 1：任务来源（手机端联动）
+    # 优先接管手机上已发起、还在 submitted 状态的任务；没有才由流程自己新建一条。
+    # 这样"手机点发起 → 电脑跑流程"是同一条任务，演示时不会出现两条重复记录。
+    adopted = [t for t in phone.view_tasks() if t.get("status") == "submitted"]
+    if adopted:
+        task = adopted[-1]
+        detail = f"接管手机任务 {task['id']} {task['title']}"
+    else:
+        task = phone.submit_task("办理奖学金申请", "收到教务处通知，需补材料并回邮件")
+        detail = f"{task['id']} {task['title']}"
     phone.update_status(task["id"], "processing")
-    result.steps.append({"name": "手机发起任务", "detail": f"{task['id']} {task['title']}"})
+    result.steps.append({"name": "手机发起任务", "detail": detail})
 
     # 步骤 2：收到办事通知（邮箱）——取第一条奖学金通知及其历史
     notice = mail.get_message("m001")
@@ -113,7 +145,14 @@ def run_workflow(
 
     # 步骤 5：手机追问确认（手机端联动 + 保守原则）
     confirm = phone.request_confirm(task["id"], "是否提交 ehall 奖学金申请并回复邮件？", ["确认", "取消"])
-    phone.answer_confirm(task["id"], "确认" if user_confirm_submit else "取消")
+    if wait_phone:
+        print("\n[等待手机确认] 请在手机看板上点「确认」或「取消」……", flush=True)
+        answer = _wait_phone_answer(task["id"], timeout=wait_timeout)
+        user_confirm_submit = answer == "确认"
+        user_confirm_send = user_confirm_submit
+        print(f"[收到手机答复] {answer}", flush=True)
+    else:
+        phone.answer_confirm(task["id"], "确认" if user_confirm_submit else "取消")
     result.steps.append({"name": "手机追问确认", "detail": f"用户答复：{confirm['question']}"})
 
     # 步骤 6：准备 ehall 表单（保守：先预览，确认后才提交）
@@ -163,9 +202,15 @@ if __name__ == "__main__":
     fresh = "--fresh" in sys.argv
     no_submit = "--no-confirm-submit" in sys.argv
     no_send = "--no-confirm-send" in sys.argv
+    wait_phone = "--wait-phone" in sys.argv
+    no_llm = "--no-llm" in sys.argv
+    reset_backends = "--reset-backends" in sys.argv
     r = run_workflow(
         fresh=fresh,
         user_confirm_submit=not no_submit,
         user_confirm_send=not no_send,
+        use_llm=not no_llm,
+        wait_phone=wait_phone,
+        reset_backends=reset_backends,
     )
     print(r.render())

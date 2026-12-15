@@ -1,0 +1,55 @@
+手机看板连接说明（Lab1 第4项）
+
+一、每次演示前的三步
+
+1. 电脑连上手机热点（或与手机同一个 WiFi）
+   现在你的状态：电脑已连 hzy的nova 12 Pro 热点，IP 192.168.43.158
+
+2. 放行防火墙（只需做一次，管理员 CMD 里执行）
+   netsh advfirewall firewall add rule name="GSE Phone Board" dir=in action=allow protocol=TCP localport=8765 profile=any
+   netsh advfirewall firewall set rule name="python.exe" new enable=no
+
+3. 启动服务
+   双击 start_phone.bat
+   或在项目目录执行：.venv\Scripts\python.exe src\phone_server.py
+
+二、手机上打开
+
+手机浏览器地址栏输入：
+   http://192.168.43.158:8765
+
+注意：
+- 必须是 http，不是 https
+- IP 以服务启动时打印的为准，换 WiFi 后 IP 会变
+- 手机和电脑必须在同一网段
+
+三、看板能做什么
+
+- 发起任务：填一行文字点"发起"，电脑端 phone.json 立即多一条任务
+- 查看进度：任务列表带状态徽标（已提交 / 处理中 / 已完成）
+- 时间线：按时间倒序显示每一步动作
+- 待确认：高风险操作会在顶部弹橙色卡片，只能在手机上点"确认/取消"
+- 每 4 秒自动刷新，不用手动刷
+
+四、演示时怎么把手机和电脑串起来
+
+1. 手机上发起"办理奖学金申请"
+2. 电脑终端跑：.venv\Scripts\python.exe src\workflow.py
+3. 手机上出现橙色确认卡片，点"确认"
+4. 电脑端 phone.json 里 pending_confirm 状态从 waiting 变 answered
+5. 任务状态变 done，办理结果归档进 data/notes/办理归档.md
+
+五、常见问题
+
+手机打不开：
+- 防火墙没放行（最常见）→ 执行上面的 netsh 命令
+- 电脑和手机不在同一 WiFi → 电脑必须连手机热点
+- 服务没启动 → 看电脑终端有没有打印"手机看板已启动"
+- IP 变了 → 用服务启动时打印的那个 IP
+
+手机能打开但点不动：
+- 确认没有代理拦截（关掉手机上的 VPN / 抓包工具）
+
+想换端口：
+- .venv\Scripts\python.exe src\phone_server.py --port 9000
+- 同时防火墙规则也要改成 9000
