@@ -6,7 +6,8 @@
 
 - ✅ **Lab 1「会成长的个人助手」：五项基础能力 + 成长机制全部实现**，详见 [`docs/LAB1-完整实现.md`](docs/LAB1-完整实现.md)
   - 手机端联动是真 Web 服务，手机浏览器可直接访问（见下方「手机看板」）
-- ⬜ Lab 2：Deeper Research（待开始）
+- ✅ **Lab 2「Deeper Research」：effort 三档 + 搜索树 + 上下文工程 + 评估对照已实现**，详见 [`docs/LAB2-深度研究.md`](docs/LAB2-深度研究.md)
+  - 实测 direct 7.3 / low 8.2 / high 8.8 分，盲评胜者 high
 - ⬜ Lab 3：蒸馏你自己（待开始）
 
 ## 目录结构
@@ -20,7 +21,9 @@
   - `mock_smail.py` / `mail_assistant.py` 邮箱；`mock_ehall.py` 事务
   - `phone_gateway.py` 手机端状态网关；`phone_server.py` **手机可访问的局域网 Web 看板**
   - `growth.py` 成长规则；`workflow.py` 跨工具完整流程
-- `tests/` —— 六个测试套件（除 llm 外均不花 Token）
+  - **Lab2**：`research_workspace.py` 求解状态；`context_engineering.py` 预算内选材；
+    `deep_research.py` effort 主循环与搜索树；`eval_lab2.py` 三档对照与盲评
+- `tests/` —— 七个测试套件（除 llm 外均不花 Token）
 - `data/` —— 个人资料、成长规则、运行产物（索引/状态/归档已 gitignore）
 - `outputs/` —— 运行日志、截图、演示产物（不进 Git）
 - `start_phone.bat` —— 双击启动手机看板；`手机看板连接说明.txt` —— 连接步骤与排错
@@ -29,9 +32,12 @@
 
 ```powershell
 cd D:\AI\gse2026-agent
-.\.venv\Scripts\python.exe src/workflow.py --wait-phone --reset-backends   # 完整流程（演示主干，等手机确认）
+.\.venv\Scripts\python.exe src/workflow.py --wait-phone --reset-backends   # Lab1 完整流程（演示主干，等手机确认）
 .\.venv\Scripts\python.exe src/personal_assistant.py "我的学号是多少？"
 .\.venv\Scripts\python.exe tests/test_workflow.py                          # 跑测试
+.\.venv\Scripts\python.exe src/deep_research.py --effort=high "你的问题"    # Lab2 深度研究
+.\.venv\Scripts\python.exe src/eval_lab2.py --tasks 1                      # Lab2 三档对照（含盲评）
+.\.venv\Scripts\python.exe tests/test_lab2.py                              # Lab2 测试（不花 token）
 ```
 
 ## 手机看板（Lab1 第 4 项「手机端联动」）

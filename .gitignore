@@ -20,6 +20,7 @@ data/raw/*
 data/index.json
 data/mock/
 data/notes/办理归档.md
+data/research/
 *.log
 
 # 编辑器与系统
