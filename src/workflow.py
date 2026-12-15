@@ -1,0 +1,171 @@
+"""跨工具能力组合：把个人数据库 + 邮箱 + ehall + 手机端 + 成长规则串成一条完整流程。
+
+对齐 Lab1 第5项「能力组合」——官方示例流程：
+    收到办事通知 → 检索个人资料 → 整理待补材料 → 在手机上向你追问
+    → 准备 ehall 表单和邮件草稿 → 你核对后分别提交、发送 → 结果归档到个人数据库
+
+本模块实现一个可运行、可观察、幂等的版本，并在每一步注入成长规则（R001-R003）。
+所有破坏性操作（提交/发送）都必须经过用户明确确认，否则拒绝。
+"""
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from llm import chat
+from personal_db import search, format_sources, build_index, is_stale
+from mock_smail import MockSmail
+from mock_ehall import MockEhall
+from phone_gateway import PhoneGateway
+from growth import load_rules, match_rules, format_rules
+
+# 归档写回 data/notes/，这样个人数据库下次检索能命中（形成闭环）
+ARCHIVE_PATH = Path(__file__).resolve().parent.parent / "data" / "notes" / "办理归档.md"
+
+PLAN_SYSTEM_PROMPT = """你是个人事务助手。根据【通知】【个人资料】【成长规则】整理办理计划。
+规则：
+1. 列出需要准备的材料清单和每项事务的关键字段。
+2. 严格遵守成长规则（尤其日期区分、高风险操作）。
+3. 不要编造资料里没有的事实，缺失信息用【待补充】标注。
+4. 中文、简洁、分条列出。
+
+【通知】
+{mail}
+
+【个人资料原文】
+{context}
+
+【成长规则】
+{rules}
+"""
+
+
+@dataclass
+class WorkflowResult:
+    steps: list[dict] = field(default_factory=list)
+    plan: str = ""
+    archived: bool = False
+
+    def render(self) -> str:
+        lines = ["=== 完整流程：会成长的个人助手 ===", ""]
+        for i, s in enumerate(self.steps, 1):
+            lines.append(f"{i}. {s['name']}：{s['detail']}")
+        lines.append("")
+        lines.append("--- 办理计划（模型生成）---")
+        lines.append(self.plan)
+        lines.append("")
+        lines.append(f"归档到个人数据库：{'是' if self.archived else '否'}")
+        return "\n".join(lines)
+
+
+def run_workflow(
+    *,
+    fresh: bool = False,
+    user_confirm_submit: bool = True,
+    user_confirm_send: bool = True,
+    use_llm: bool = True,
+) -> WorkflowResult:
+    """执行完整能力组合流程。两个 confirm 参数模拟"用户是否确认"。
+
+    use_llm=False 时跳过模型调用（用于纯状态机测试，不花 Token）。
+    """
+    result = WorkflowResult()
+
+    # 初始化各模块（共享同一批模拟数据）
+    if is_stale():
+        build_index()
+    mail = MockSmail(fresh=fresh)
+    eh = MockEhall(fresh=fresh)
+    phone = PhoneGateway(fresh=fresh)
+
+    # 步骤 1：从手机发起任务（手机端联动）
+    task = phone.submit_task("办理奖学金申请", "收到教务处通知，需补材料并回邮件")
+    phone.update_status(task["id"], "processing")
+    result.steps.append({"name": "手机发起任务", "detail": f"{task['id']} {task['title']}"})
+
+    # 步骤 2：收到办事通知（邮箱）——取第一条奖学金通知及其历史
+    notice = mail.get_message("m001")
+    thread = mail.get_thread("m001")
+    result.steps.append({"name": "邮箱收到通知", "detail": f"{notice.subject}，线程 {len(thread)} 封"})
+
+    # 步骤 3：检索个人资料 + 加载成长规则（共享上下文）
+    hits = search(f"{notice.subject} {notice.body}", top_k=4, auto_index=False)
+    context = format_sources(hits) if hits else "（无相关资料）"
+    rules = match_rules(f"{notice.subject} {notice.body}")
+    rules_text = format_rules(rules)
+    result.steps.append({
+        "name": "检索资料+成长规则",
+        "detail": f"命中 {len(hits)} 处资料、{len(rules)} 条成长规则",
+    })
+
+    # 步骤 4：模型整理办理计划（能力组合的核心：跨工具共享上下文）
+    if use_llm:
+        resp = chat([{"role": "system", "content": PLAN_SYSTEM_PROMPT.format(
+            mail=f"{notice.subject}\n{notice.body}",
+            context=context,
+            rules=rules_text or "（无）",
+        )}, {"role": "user", "content": "整理办理计划。"}])
+        result.plan = resp.content.strip() if resp.ok else f"【生成失败】{resp.error}"
+    else:
+        result.plan = "（测试模式：跳过模型）成绩单 + 导师推荐信最新版；注意截止 01-20 与说明会 01-10 分开。"
+    result.steps.append({"name": "生成办理计划", "detail": "跨工具共享上下文，模型整理"})
+
+    # 步骤 5：手机追问确认（手机端联动 + 保守原则）
+    confirm = phone.request_confirm(task["id"], "是否提交 ehall 奖学金申请并回复邮件？", ["确认", "取消"])
+    phone.answer_confirm(task["id"], "确认" if user_confirm_submit else "取消")
+    result.steps.append({"name": "手机追问确认", "detail": f"用户答复：{confirm['question']}"})
+
+    # 步骤 6：准备 ehall 表单（保守：先预览，确认后才提交）
+    fields = {
+        "学号": "2021000188", "姓名": "李明", "成绩单": "已上传",
+        "导师推荐信": "最新版模板", "申请类型": "校级一等奖学金",
+    }
+    preview = eh.fill_form("scholarship", fields)
+    if user_confirm_submit and preview.get("ok"):
+        submit = eh.confirm_submit("scholarship", user_confirmed=True)
+        submit_detail = "已提交" if submit["ok"] else submit["reason"]
+    else:
+        submit_detail = "用户未确认，已拒绝提交"
+    result.steps.append({"name": "ehall 表单", "detail": f"预览字段 {len(fields)} 项；{submit_detail}"})
+
+    # 步骤 7：拟邮件草稿（不自动发送）+ 确认后发送
+    mail.save_draft("m001", f"Re: {notice.subject}", result.plan)
+    if user_confirm_send:
+        send = mail.approve_send("m001")
+        send_detail = "已发送" if send["ok"] else send["reason"]
+    else:
+        send_detail = "用户未确认，草稿保留未发送"
+    result.steps.append({"name": "邮件草稿", "detail": send_detail})
+
+    # 步骤 8：结果归档回个人数据库（闭环）
+    if submit_detail == "已提交" and send_detail == "已发送":
+        archive_text = (
+            f"\n## {notice.date} 奖学金申请办理归档\n"
+            f"- 事务：ehall 奖学金申请（已提交）\n"
+            f"- 邮件：已回复教务处通知\n"
+            f"- 依据成长规则：{'、'.join(r.rid for r in rules) or '无'}\n"
+        )
+        with ARCHIVE_PATH.open("a", encoding="utf-8") as f:
+            f.write(archive_text)
+        result.archived = True
+        archive_detail = "办理结果已写入 data/notes/办理归档.md（可被下次检索命中）"
+    else:
+        archive_detail = "有操作未确认，未归档"
+    result.steps.append({"name": "结果归档", "detail": archive_detail})
+
+    phone.update_status(task["id"], "done")
+    return result
+
+
+if __name__ == "__main__":
+    import sys
+    fresh = "--fresh" in sys.argv
+    no_submit = "--no-confirm-submit" in sys.argv
+    no_send = "--no-confirm-send" in sys.argv
+    r = run_workflow(
+        fresh=fresh,
+        user_confirm_submit=not no_submit,
+        user_confirm_send=not no_send,
+    )
+    print(r.render())

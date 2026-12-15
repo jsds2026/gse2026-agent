@@ -18,6 +18,8 @@ outputs/*
 data/raw/*
 !data/raw/.gitkeep
 data/index.json
+data/mock/
+data/notes/办理归档.md
 *.log
 
 # 编辑器与系统
