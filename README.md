@@ -17,6 +17,8 @@
   - `PROJECT-SPEC.md` —— 项目做什么 / 不做什么 / 怎么验收
   - `LAB1-个人数据库.md` —— 个人数据库第一块说明
   - `LAB1-完整实现.md` —— Lab1 五项能力完整说明
+  - `手机看板-产品功能与需求说明.html` —— 手机端界面与交互 PRD（含新界面截图）
+  - `汇报-给师兄-文字消息.md` / `汇报-给师兄-口头提纲.md` —— 对外汇报材料
 - `src/` —— Agent 实现代码
   - `llm.py` 统一模型调用；`personal_db.py` / `personal_assistant.py` 个人数据库
   - `mock_smail.py` / `mail_assistant.py` 邮箱；`mock_ehall.py` 事务
