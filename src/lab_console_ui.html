@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSE 2026 · Lab1 可视化控制台</title>
+<meta name="theme-color" content="#0f1b33">
+<style>
+  :root{
+    --bg:#f2f5fb; --panel:#ffffff; --ink:#13203a; --ink2:#5b6b86; --ink3:#8c9ab1;
+    --line:#e6ecf6; --line2:#dbe4f3;
+    --brand:#4f6bff; --brand2:#7c3aed; --cyan:#06b6d4;
+    --ok:#0ea36e; --ok-soft:#e5f8f0; --warn:#e68a00; --warn-soft:#fff4df;
+    --danger:#e11d48; --danger-soft:#ffe8ee; --violet-soft:#f0ebff;
+    --sidebar:#0f1b33; --sidebar2:#14264a;
+    --shadow:0 14px 36px rgba(25,45,90,.07);
+    --radius:20px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:
+      radial-gradient(900px 500px at 100% -5%, #e6ebff 0%, rgba(230,235,255,0) 60%),
+      radial-gradient(700px 500px at 0 0, #e8f4ff 0%, rgba(232,244,255,0) 55%),
+      var(--bg);
+    color:var(--ink);
+    font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    min-height:100vh;
+  }
+  button{ font:inherit; }
+  ::selection{ background:#cdd9ff; }
+
+  /* 外壳 */
+  .app{ display:grid; grid-template-columns:236px minmax(0,1fr); min-height:100vh; }
+  .sidebar{
+    background:linear-gradient(180deg,var(--sidebar) 0%, #101f3c 55%, #0f1b33 100%);
+    color:#fff; padding:26px 18px 22px; display:flex; flex-direction:column; gap:24px;
+    position:sticky; top:0; height:100vh; overflow-y:auto;
+  }
+  .brand{ display:flex; align-items:center; gap:11px; padding:0 6px; }
+  .brand-mark{
+    width:42px; height:42px; border-radius:13px; flex:none; display:grid; place-items:center;
+    background:linear-gradient(135deg,#4f6bff,#8b5cf6 65%,#22d3ee);
+    box-shadow:0 8px 22px rgba(90,110,255,.45);
+  }
+  .brand-mark svg{ width:23px; height:23px; }
+  .brand b{ display:block; font-size:15px; letter-spacing:.3px; }
+  .brand span{ font-size:11.5px; color:#9fb0d0; }
+  .nav-label{ font-size:10.5px; letter-spacing:1.8px; color:#6f82a6; padding:0 9px; margin-bottom:-12px; }
+  nav{ display:flex; flex-direction:column; gap:5px; }
+  .nav-item{
+    display:flex; align-items:center; gap:11px; width:100%; padding:11px 12px; border:0; border-radius:12px;
+    background:transparent; color:#aebbd4; text-align:left; cursor:pointer; transition:.16s; font-size:13.5px;
+  }
+  .nav-item:hover{ background:rgba(255,255,255,.06); color:#fff; }
+  .nav-item.active{ background:linear-gradient(90deg,rgba(79,107,255,.34),rgba(79,107,255,.1)); color:#fff; box-shadow:inset 0 0 0 1px rgba(126,150,255,.22); }
+  .nav-item .ic{ width:22px; height:22px; display:grid; place-items:center; border-radius:7px; background:rgba(255,255,255,.07); font-size:12px; }
+  .nav-item.active .ic{ background:rgba(93,123,255,.55); }
+  .side-status{
+    margin-top:auto; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.08);
+    border-radius:16px; padding:14px 13px 13px;
+  }
+  .side-status .cap{ font-size:10.5px; letter-spacing:1.6px; color:#7e90b2; margin-bottom:9px; }
+  .job-line{ display:flex; align-items:center; gap:8px; font-weight:700; font-size:13.5px; }
+  .jdot{ width:8px; height:8px; border-radius:50%; background:#8ca0c4; }
+  .jdot.running{ background:#60a5fa; box-shadow:0 0 0 4px rgba(96,165,250,.16); animation:pulse 1.4s infinite; }
+  .jdot.done{ background:#34d399; } .jdot.failed{ background:#fb7185; }
+  @keyframes pulse{ 50%{ box-shadow:0 0 0 7px rgba(96,165,250,0); } }
+  .job-bar{ height:4px; background:rgba(255,255,255,.09); border-radius:99px; margin:11px 0 9px; overflow:hidden; }
+  .job-bar span{ display:block; width:0; height:100%; border-radius:99px; background:linear-gradient(90deg,#60a5fa,#a78bfa); transition:width .4s; }
+  .job-hint{ font-size:11.5px; line-height:1.55; color:#93a4c3; word-break:break-word; }
+  .side-foot{ font-size:10.5px; color:#63769a; text-align:center; line-height:1.7; }
+
+  .main{ padding:26px 32px 52px; min-width:0; }
+  .topbar{ display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:20px; }
+  .eyebrow{ font-size:10.5px; font-weight:800; letter-spacing:2px; color:var(--brand); }
+  .topbar h1{ margin:2px 0 0; font-size:24px; letter-spacing:.2px; }
+  .top-actions{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+  .service-pill{ display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border-radius:999px; background:#fff; border:1px solid var(--line); font-size:12px; color:var(--ink2); box-shadow:0 4px 14px rgba(30,50,90,.04); }
+  .service-pill .sd{ width:7px; height:7px; border-radius:50%; background:var(--ok); }
+  .service-pill.offline .sd{ background:var(--muted,#94a3b8); }
+  .btn{ border:0; border-radius:12px; padding:10px 16px; font-weight:700; cursor:pointer; transition:.16s; display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+  .btn:disabled{ opacity:.55; cursor:not-allowed; }
+  .btn:hover:not(:disabled){ transform:translateY(-1px); }
+  .btn.ghost{ background:#fff; color:var(--ink); border:1px solid var(--line2); font-size:13px; padding:8px 13px; }
+  .btn.primary{ background:linear-gradient(135deg,#4f6bff,#4338ca); color:#fff; box-shadow:0 10px 24px rgba(79,107,255,.3); padding:13px 20px; }
+  .btn.soft{ background:#fff; color:var(--ink); border:1px solid var(--line2); padding:13px 20px; }
+  .btn.success{ background:linear-gradient(135deg,#10a774,#0e9f6e); color:#fff; box-shadow:0 8px 20px rgba(14,159,110,.24); padding:12px 22px; }
+  .btn.danger-ghost{ background:#fff; border:1px solid #f3c0cc; color:var(--danger); padding:12px 22px; }
+  .btn small{ font-weight:500; opacity:.8; font-size:11px; }
+
+  /* 视图切换 */
+  .view{ display:none; animation:fade .2s ease; }
+  .view.active{ display:block; }
+  @keyframes fade{ from{ opacity:0; transform:translateY(4px); } to{ opacity:1; transform:none; } }
+
+  /* 总览 hero */
+  .hero{
+    position:relative; overflow:hidden; display:grid; grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr);
+    gap:18px; padding:30px 32px; border-radius:26px; color:#fff; margin-bottom:18px;
+    background:linear-gradient(120deg,#172a56 0%, #293e86 45%, #5237a8 100%);
+    box-shadow:0 22px 48px rgba(32,49,112,.25);
+  }
+  .hero::before{ content:""; position:absolute; width:330px; height:330px; right:-90px; top:-130px; border-radius:50%; background:radial-gradient(circle,#22d3ee33,transparent 65%); }
+  .hero::after{ content:""; position:absolute; width:250px; height:250px; right:120px; bottom:-160px; border-radius:50%; background:radial-gradient(circle,#8b5cf633,transparent 65%); }
+  .hero-kicker{ font-size:10.5px; letter-spacing:2.2px; font-weight:800; color:#a9c2ff; }
+  .hero h2{ margin:8px 0 10px; font-size:32px; line-height:1.28; letter-spacing:.5px; }
+  .hero h2 em{ font-style:normal; background:linear-gradient(90deg,#7dd3fc,#c4b5fd); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero p{ margin:0 0 20px; max-width:560px; color:#c8d4f1; font-size:13.5px; line-height:1.8; }
+  .hero-actions{ display:flex; gap:10px; flex-wrap:wrap; }
+  .hero-art{ position:relative; display:flex; align-items:center; justify-content:center; min-height:190px; z-index:1; }
+  .ring{ position:absolute; border-radius:50%; border:1px solid rgba(255,255,255,.14); }
+  .ring.r1{ width:180px; height:180px; } .ring.r2{ width:252px; height:252px; border-style:dashed; animation:spin 30s linear infinite; } .ring.r3{ width:322px; height:322px; opacity:.5; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  .core{ position:relative; width:96px; height:96px; border-radius:50%; display:grid; place-items:center; background:radial-gradient(circle at 30% 25%,#93c5fd,#4f6bff 55%,#4338ca); box-shadow:0 0 0 10px rgba(255,255,255,.06),0 14px 36px rgba(0,0,0,.25); font-size:30px; }
+  .orbit-tag{ position:absolute; font-size:11px; padding:4px 10px; border-radius:999px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.18); color:#e3ebff; backdrop-filter:blur(4px); white-space:nowrap; }
+  .ot1{ top:2px; right:14px; } .ot2{ bottom:12px; left:4px; } .ot3{ top:52px; left:-4px; } .ot4{ bottom:42px; right:-6px; } .ot5{ top:42%; right:44%; transform:translateY(42px); opacity:0; } 
+  .hero-art .hint-in{ position:absolute; bottom:-8px; font-size:10.5px; color:#9fb4df; letter-spacing:.6px; }
+
+  /* 统计 */
+  .stat-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:18px; }
+  .stat{ background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:16px 17px; box-shadow:0 8px 22px rgba(30,50,90,.045); }
+  .stat-top{ display:flex; align-items:center; justify-content:space-between; color:var(--ink2); font-size:12px; }
+  .stat-ico{ width:30px; height:30px; border-radius:10px; display:grid; place-items:center; font-size:13px; }
+  .stat-val{ font-size:27px; font-weight:800; letter-spacing:-.5px; line-height:1.3; margin-top:5px; }
+  .stat-val small{ font-size:12px; font-weight:500; color:var(--ink3); margin-left:3px; }
+  .tone-blue{ background:#eaf0ff; color:#2f55e6; } .tone-violet{ background:#f0ebff; color:#7c3aed; } .tone-amber{ background:#fff2dc; color:#c4770f; }
+  .tone-green{ background:#e5f8f0; color:#0b8f61; } .tone-pink{ background:#ffeaf2; color:#d6336c; } .tone-cyan{ background:#e4f8fd; color:#0891b2; }
+
+  /* 版块标题 */
+  .section-head{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin:4px 2px 12px; }
+  .section-head h2{ margin:0; font-size:19px; }
+  .section-sub{ color:var(--ink2); font-size:12.5px; margin-top:2px; }
+
+  .overview-grid{ display:grid; grid-template-columns:minmax(0,1.55fr) minmax(290px,.85fr); gap:16px; align-items:start; }
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:19px 20px; box-shadow:var(--shadow); }
+  .panel + .panel{ margin-top:16px; }
+  .panel-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; }
+  .panel-title{ display:flex; align-items:center; gap:9px; margin:0; font-size:14.5px; font-weight:800; }
+  .panel-title .dot-icon{ width:24px; height:24px; border-radius:8px; background:var(--brand-soft,#eaf0ff); color:#3658e8; display:grid; place-items:center; font-size:12px; }
+  .panel-title small{ font-size:11px; font-weight:500; color:var(--ink3); margin-left:2px; }
+  .link-btn{ border:0; background:transparent; color:var(--brand); font-weight:700; font-size:12px; cursor:pointer; padding:3px 5px; }
+
+  /* 能力卡 */
+  .cap-grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .cap{ border:1px solid var(--line); border-radius:16px; padding:14px 14px 13px; background:#fbfcff; transition:.16s; position:relative; }
+  .cap:hover{ transform:translateY(-2px); box-shadow:0 12px 24px rgba(30,50,90,.08); border-color:#d6e0f6; }
+  .cap:last-child:nth-child(odd){ grid-column:1/-1; }
+  .cap-head{ display:flex; align-items:center; gap:9px; margin-bottom:7px; }
+  .cap-ic{ width:32px; height:32px; border-radius:10px; display:grid; place-items:center; font-size:15px; flex:none; }
+  .cap-name{ font-weight:800; font-size:13.5px; }
+  .cap-metric{ margin-left:auto; font-size:11px; color:var(--ink2); background:#fff; border:1px solid var(--line); padding:2px 9px; border-radius:999px; white-space:nowrap; }
+  .cap-desc{ color:var(--ink2); font-size:12px; line-height:1.65; }
+  .cap-foot{ margin-top:10px; display:flex; gap:6px; flex-wrap:wrap; }
+  .mini-tag{ font-size:10.5px; color:var(--ink3); background:#fff; border:1px solid var(--line); padding:1px 7px; border-radius:6px; }
+
+  /* 活动 */
+  .event-list{ max-height:400px; overflow-y:auto; padding-right:2px; }
+  .ev-row{ display:grid; grid-template-columns:13px 1fr; gap:10px; padding-bottom:14px; position:relative; }
+  .ev-row:last-child{ padding-bottom:0; }
+  .ev-row::before{ content:""; position:absolute; left:5px; top:16px; bottom:-2px; width:2px; background:var(--line); }
+  .ev-row:last-child::before{ display:none; }
+  .ev-dot{ width:12px; height:12px; border-radius:50%; border:3px solid #c8d5ee; background:#fff; margin-top:3px; }
+  .ev-row.hot .ev-dot{ border-color:var(--warn); background:var(--warn-soft); }
+  .ev-row.ok .ev-dot{ border-color:var(--ok); background:var(--ok-soft); }
+  .ev-time{ font-size:10.5px; color:var(--ink3); font-variant-numeric:tabular-nums; }
+  .ev-text{ font-size:12.5px; color:var(--ink); line-height:1.55; word-break:break-word; }
+
+  /* 任务行 */
+  .task-list{ display:flex; flex-direction:column; gap:8px; }
+  .task-row{ display:flex; align-items:center; gap:12px; padding:11px 12px; border:1px solid var(--line); border-radius:13px; background:#fbfcff; }
+  .task-id{ font-size:10.5px; font-weight:800; color:var(--ink3); background:#eff3fb; padding:3px 8px; border-radius:7px; letter-spacing:.4px; }
+  .task-main{ flex:1; min-width:0; }
+  .task-title{ font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .task-sub{ font-size:11px; color:var(--ink3); margin-top:1px; }
+  .task-time{ font-size:11px; color:var(--ink3); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .badge{ display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; white-space:nowrap; }
+  .st-submitted{ background:#eaf0ff; color:#3762e6; } .st-processing{ background:#e7f1ff; color:#1d5fdb; }
+  .st-done{ background:var(--ok-soft); color:var(--ok); } .st-cancelled{ background:#eef1f6; color:#72819a; }
+  .st-expired,.st-partial{ background:var(--warn-soft); color:#a36500; } .st-failed,.st-duplicate{ background:var(--danger-soft); color:var(--danger); }
+
+  /* 流程推演 */
+  .flow-layout{ display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr); gap:16px; align-items:start; }
+  .flow-meta{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .meta-chip{ font-size:11.5px; padding:4px 11px; border-radius:999px; background:#fff; border:1px solid var(--line2); color:var(--ink2); }
+  .run-banner{ display:flex; align-items:center; gap:11px; background:linear-gradient(90deg,#eef3ff,#f5f2ff); border:1px solid #d7dfff; color:#33479c; border-radius:14px; padding:12px 15px; margin-bottom:14px; font-size:13px; }
+  .run-banner.error{ background:#fff1f3; border-color:#f7c7d1; color:#a8173a; }
+  .spinner{ width:17px; height:17px; border:2px solid #b9c7ff; border-top-color:#4862e8; border-radius:50%; animation:spin 1s linear infinite; flex:none; }
+  .stepper{ position:relative; }
+  .step{ display:flex; gap:13px; padding-bottom:17px; position:relative; }
+  .step:last-child{ padding-bottom:0; }
+  .step::before{ content:""; position:absolute; left:15px; top:31px; bottom:-1px; width:2px; background:var(--line); }
+  .step:last-child::before{ display:none; }
+  .step-num{ width:32px; height:32px; border-radius:50%; background:#f1f5fc; border:1px solid var(--line2); color:var(--ink2); display:grid; place-items:center; font-weight:800; font-size:12px; flex:none; z-index:1; }
+  .step.done .step-num{ background:linear-gradient(135deg,#10a774,#0e9f6e); border-color:transparent; color:#fff; box-shadow:0 5px 12px rgba(14,159,110,.25); }
+  .step.warn .step-num{ background:var(--warn-soft); border-color:#f6d39e; color:#a36500; }
+  .step.placeholder .step-num{ color:#8da0be; }
+  .step.placeholder{ opacity:.72; }
+  .step-body{ padding-top:3px; min-width:0; }
+  .step-name{ font-size:13.5px; font-weight:800; }
+  .step.placeholder .step-name{ font-weight:600; color:var(--ink2); }
+  .step-detail{ font-size:12px; color:var(--ink2); line-height:1.65; margin-top:2px; word-break:break-word; }
+  .plan-box{ background:#f8faff; border:1px solid var(--line); border-radius:14px; padding:15px 16px; font-size:12.5px; line-height:1.8; color:#31415f; white-space:pre-wrap; word-break:break-word; max-height:560px; overflow-y:auto; }
+  .plan-box.empty{ color:var(--ink3); display:flex; align-items:center; justify-content:center; min-height:200px; text-align:center; }
+  .result-note{ margin-top:14px; border-top:1px dashed var(--line); padding-top:12px; font-size:11.5px; color:var(--ink3); line-height:1.7; }
+
+  /* 数据视图 */
+  .data-grid{ display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr); gap:16px; align-items:start; }
+  .note-card{ border:1px solid var(--line); border-radius:14px; background:#fbfcff; padding:0; margin-bottom:10px; overflow:hidden; }
+  .note-card:last-child{ margin-bottom:0; }
+  .note-card summary{ cursor:pointer; list-style:none; padding:12px 14px; display:flex; align-items:center; gap:11px; }
+  .note-card summary::-webkit-details-marker{ display:none; }
+  .note-card summary::before{ content:"▸"; color:var(--brand); font-size:12px; transition:.15s; }
+  .note-card[open] summary::before{ transform:rotate(90deg); }
+  .note-ico{ width:30px; height:30px; border-radius:9px; background:#eaf0ff; color:#3658e8; display:grid; place-items:center; flex:none; font-size:13px; }
+  .note-title{ font-weight:800; font-size:13px; }
+  .note-meta{ font-size:11px; color:var(--ink3); margin-top:1px; }
+  .note-content{ margin:0; padding:0 15px 15px 55px; white-space:pre-wrap; word-break:break-word; color:#36455f; font:12px/1.8 inherit; }
+  .mini-stats{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:12px; }
+  .mini-stat{ background:#f8faff; border:1px solid var(--line); border-radius:11px; padding:9px 8px; text-align:center; }
+  .mini-stat b{ display:block; font-size:19px; line-height:1.2; } .mini-stat span{ font-size:10.5px; color:var(--ink3); }
+  .record{ border:1px solid var(--line); border-radius:12px; padding:11px 13px; background:#fbfcff; margin-bottom:8px; }
+  .record:last-child{ margin-bottom:0; }
+  .record-title{ font-weight:800; font-size:12.5px; display:flex; justify-content:space-between; gap:8px; }
+  .record-title span{ font-weight:500; color:var(--ink3); font-size:11px; }
+  .field-grid{ display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; margin-top:7px; font-size:11.5px; color:var(--ink2); }
+  .field-grid b{ color:var(--ink); font-weight:600; }
+  .empty{ color:var(--ink3); font-size:12.5px; text-align:center; padding:18px 8px; }
+  .archive-line{ display:flex; gap:10px; align-items:center; padding:10px 12px; background:#f4fbf8; border:1px solid #d5efe3; border-radius:12px; font-size:12px; color:#28785c; }
+
+  /* 规则视图 */
+  .rules-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+  .rule-card{ background:#fff; border:1px solid var(--line); border-radius:18px; padding:18px 17px; box-shadow:var(--shadow); position:relative; overflow:hidden; }
+  .rule-card::before{ content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:linear-gradient(180deg,#4f6bff,#8b5cf6); }
+  .rule-top{ display:flex; align-items:center; gap:9px; margin-bottom:10px; }
+  .rid{ font-size:11px; font-weight:800; color:#fff; background:linear-gradient(135deg,#4f6bff,#6d5df6); padding:3px 9px; border-radius:7px; letter-spacing:.4px; }
+  .rule-scene{ font-size:12px; color:var(--ink3); font-weight:600; }
+  .rule-text{ font-size:13.5px; line-height:1.8; color:var(--ink); font-weight:600; min-height:70px; }
+  .rule-kw{ display:flex; flex-wrap:wrap; gap:5px; margin-top:12px; }
+  .kw{ font-size:10.5px; color:#506083; background:#f3f6fc; border:1px solid var(--line); padding:2px 7px; border-radius:6px; }
+  .rule-src{ margin-top:10px; padding-top:9px; border-top:1px dashed var(--line); font-size:10.5px; color:var(--ink3); }
+  .info-strip{ display:flex; align-items:center; gap:10px; background:#fff; border:1px solid var(--line); border-radius:14px; padding:11px 15px; font-size:12px; color:var(--ink2); margin-bottom:16px; box-shadow:0 5px 16px rgba(30,50,90,.035); }
+  .info-strip .ico{ width:24px; height:24px; border-radius:8px; background:#eaf0ff; color:#3658e8; display:grid; place-items:center; flex:none; }
+
+  /* 审批弹窗 */
+  .modal-mask{ position:fixed; inset:0; z-index:100; background:rgba(9,18,38,.48); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; padding:24px; }
+  .modal-mask.hidden{ display:none; }
+  .approval-modal{ width:min(600px,100%); max-height:88vh; overflow-y:auto; background:#fff; border-radius:24px; padding:24px 25px 22px; box-shadow:0 30px 80px rgba(7,17,42,.35); animation:pop .2s ease; border-top:5px solid #f5a623; }
+  @keyframes pop{ from{ opacity:0; transform:translateY(10px) scale(.98); } to{ opacity:1; transform:none; } }
+  .am-top{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+  .am-badge{ display:inline-flex; align-items:center; gap:7px; background:var(--warn-soft); color:#a35e00; font-weight:800; font-size:12px; padding:5px 11px; border-radius:999px; }
+  .am-step{ font-size:11.5px; color:var(--ink3); font-weight:600; }
+  .am-q{ font-size:19px; line-height:1.5; margin:0 0 14px; }
+  .am-preview{ background:#fffaf1; border:1px dashed #efd2a1; border-radius:16px; padding:14px 15px; max-height:310px; overflow-y:auto; font-size:13.5px; line-height:1.8; color:#4a432f; margin-bottom:14px; }
+  .pv-head{ color:#a35e00; font-weight:800; margin:4px 0 8px; }
+  .pv-row{ display:flex; gap:8px; padding:2px 0; } .pv-k{ color:#927a55; font-weight:700; flex:none; } .pv-v{ color:#322a1a; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .pv-line{ white-space:pre-wrap; overflow-wrap:anywhere; padding:2px 0; }
+  .am-note{ font-size:11.5px; color:var(--ink3); margin-bottom:15px; line-height:1.7; }
+  .am-actions{ display:grid; grid-template-columns:1fr 1.5fr; gap:10px; }
+  .am-task{ font-size:11px; color:var(--ink3); margin-bottom:3px; letter-spacing:.3px; }
+
+  /* toast */
+  .toast{ position:fixed; right:24px; bottom:24px; z-index:200; background:#14213a; color:#fff; padding:12px 17px; border-radius:13px; font-size:13px; box-shadow:0 14px 34px rgba(10,20,40,.3); opacity:0; transform:translateY(8px); transition:.2s; pointer-events:none; max-width:360px; }
+  .toast.on{ opacity:1; transform:none; }
+  .toast.error{ background:#7f1d35; }
+  .toast.ok{ background:#0d6b52; }
+
+  .foot-note{ margin-top:21px; text-align:center; color:var(--ink3); font-size:11px; line-height:1.8; }
+  .loading{ opacity:.5; }
+
+  @media (max-width:1180px){
+    .hero{ grid-template-columns:1fr; } .hero-art{ display:none; }
+    .overview-grid,.flow-layout,.data-grid{ grid-template-columns:1fr; }
+    .rules-grid{ grid-template-columns:1fr 1fr; }
+  }
+  @media (max-width:900px){
+    .app{ grid-template-columns:1fr; }
+    .sidebar{ position:static; height:auto; padding:16px 18px; gap:14px; }
+    .side-status{ margin-top:0; } .side-foot,.nav-label{ display:none; }
+    nav{ flex-direction:row; flex-wrap:wrap; } .nav-item{ width:auto; padding:8px 11px; }
+    .main{ padding:20px 16px 42px; }
+    .stat-grid{ grid-template-columns:1fr 1fr; }
+    .rules-grid{ grid-template-columns:1fr; }
+    .topbar h1{ font-size:20px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4L12 3z" fill="#fff"/><path d="M19 14l.9 2.4L22 17l-2.1.6L19 20l-.9-2.4L16 17l2.1-.6L19 14z" fill="#fff" opacity=".85"/></svg></div>
+      <div><b>GSE 2026</b><span>Lab1 可视化控制台</span></div>
+    </div>
+    <div class="nav-label">工作台</div>
+    <nav id="nav">
+      <button class="nav-item active" data-view="overview"><span class="ic">◈</span><span>总览</span></button>
+      <button class="nav-item" data-view="flow"><span class="ic">▷</span><span>流程推演</span></button>
+      <button class="nav-item" data-view="data"><span class="ic">▤</span><span>数据与产物</span></button>
+      <button class="nav-item" data-view="rules"><span class="ic">✦</span><span>成长规则</span></button>
+    </nav>
+    <div class="side-status">
+      <div class="cap">演示状态</div>
+      <div class="job-line"><span class="jdot" id="jobDot"></span><span id="jobLabel">待命</span></div>
+      <div class="job-bar"><span id="jobBar"></span></div>
+      <div class="job-hint" id="jobHint">点击“开始演示”，体验完整办事闭环。</div>
+    </div>
+    <div class="side-foot">本地运行 · 仅监听 127.0.0.1<br>模拟后端 · 所有资料均为虚构样例</div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">GSE 2026 · LAB 1</div>
+        <h1>会成长的个人助手</h1>
+      </div>
+      <div class="top-actions">
+        <span class="service-pill" id="servicePill"><span class="sd"></span><span id="serviceText">本地服务在线</span></span>
+        <button class="btn ghost" onclick="refresh(true)">↻ 刷新</button>
+      </div>
+    </header>
+
+    <!-- 总览 -->
+    <section class="view active" id="view-overview">
+      <div class="hero">
+        <div>
+          <div class="hero-kicker">PERSONAL AGENT · VISUAL CONSOLE</div>
+          <h2>把一件小事，交给<br><em>会成长的助手</em></h2>
+          <p>从通知到归档：检索个人资料、套用成长规则、生成办理计划；两次人工确认后才提交表单、发送邮件。</p>
+          <div class="hero-actions">
+            <button class="btn primary" data-run="llm" onclick="startRun(true)">▶ 开始演示 <small>真实 DeepSeek</small></button>
+            <button class="btn soft" data-run="mock" onclick="startRun(false)">⚡ 快速演示 <small>不调用模型</small></button>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="ring r3"></div><div class="ring r2"></div><div class="ring r1"></div>
+          <div class="core">✦</div>
+          <span class="orbit-tag ot1">个人数据库</span>
+          <span class="orbit-tag ot2">smail 邮箱</span>
+          <span class="orbit-tag ot3">ehall 事务</span>
+          <span class="orbit-tag ot4">手机看板</span>
+          <div class="hint-in">持续关联 · 共享上下文 · 人工确认</div>
+        </div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat"><div class="stat-top"><span>个人资料库</span><span class="stat-ico tone-blue">◈</span></div><div class="stat-val"><span id="statNotes">0</span><small>篇资料</small></div></div>
+        <div class="stat"><div class="stat-top"><span>成长规则</span><span class="stat-ico tone-violet">✦</span></div><div class="stat-val"><span id="statRules">0</span><small>条可读可改</small></div></div>
+        <div class="stat"><div class="stat-top"><span>ehall 已提交</span><span class="stat-ico tone-amber">▣</span></div><div class="stat-val"><span id="statSubmitted">0</span><small>次事务</small></div></div>
+        <div class="stat"><div class="stat-top"><span>smail 已发送</span><span class="stat-ico tone-green">✉</span></div><div class="stat-val"><span id="statSent">0</span><small>封邮件</small></div></div>
+      </div>
+
+      <div class="overview-grid">
+        <div>
+          <div class="panel">
+            <div class="panel-head"><h3 class="panel-title"><span class="dot-icon">◈</span>五项能力地图</h3><span class="section-sub">Lab1 · 官方要求逐项落地</span></div>
+            <div class="cap-grid" id="capGrid"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3 class="panel-title"><span class="dot-icon">☰</span>最近任务</h3><button class="link-btn" onclick="setView('flow')">查看流程推演 →</button></div>
+            <div class="task-list" id="recentTasks"></div>
+          </div>
+        </div>
+        <div>
+          <div class="panel">
+            <div class="panel-head"><h3 class="panel-title"><span class="dot-icon">◷</span>实时时间线</h3><span class="section-sub" id="eventCount"></span></div>
+            <div class="event-list" id="eventFeed"></div>
+          </div>
+          <div class="info-strip" style="margin-top:16px">
+            <span class="ico">i</span>
+            <span>当前为演示原型：邮件与 ehall 是<b>模拟后端</b>，手机看板是真实局域网 Web 服务；<b>手机端编辑草稿尚未实现</b>。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 流程推演 -->
+    <section class="view" id="view-flow">
+      <div class="section-head">
+        <div><div class="eyebrow">WORKFLOW TRACE</div><h2>八步流程推演</h2><div class="section-sub">展示最近一次由控制台发起的完整流程，以及模型生成的办理计划。</div></div>
+        <div class="flow-meta" id="flowMeta"></div>
+      </div>
+      <div id="runNotice"></div>
+      <div class="flow-layout">
+        <div class="panel">
+          <div class="panel-head"><h3 class="panel-title"><span class="dot-icon">▷</span>执行步骤</h3><span class="section-sub" id="stepCount"></span></div>
+          <div class="stepper" id="stepper"></div>
+          <div class="result-note">说明：演示运行时会在右侧弹出两次审批卡（先 ehall 提交、后邮件发送）。只有你点“确认”，对应动作才会执行。</div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3 class="panel-title"><span class="dot-icon">✎</span>办理计划 · 模型输出</h3><span class="section-sub" id="planMeta"></span></div>
+          <div class="plan-box empty" id="planBox">还没有运行结果。点击总览页的“开始演示”。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 数据 -->
+    <section class="view" id="view-data">
+      <div class="section-head"><div><div class="eyebrow">DATA &amp; ARTIFACTS</div><h2>数据与产物</h2><div class="section-sub">这些是电脑端真实读写的本地文件，全部内容只读展示。</div></div></div>
+      <div class="data-grid">
+        <div class="panel">
+          <div class="panel-head"><h3 class="panel-title"><span class="dot-icon">▤</span>个人资料库</h3><span class="section-sub">data/notes/ · Markdown · 带行号出处</span></div>
+          <div id="notesGrid"></div>
+        </div>
+        <div>
+          <div class="panel">
+            <div class="panel-head"><h3 class="panel-title"><span class="dot-icon">✉</span>模拟 smail</h3><span class="section-sub">data/mock/state.json</span></div>
+            <div class="mini-stats" id="mailStats"></div>
+            <div class="archive-line" id="archiveLine"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3 class="panel-title"><span class="dot-icon">▣</span>模拟 ehall · 已提交</h3><span class="section-sub" id="ehallCount"></span></div>
+            <div id="ehallPanel"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 规则 -->
+    <section class="view" id="view-rules">
+      <div class="section-head"><div><div class="eyebrow">GROWTH RULES</div><h2>成长规则</h2><div class="section-sub">纯 Markdown，可读可改；task 命中后自动注入提示词，新会话生效。</div></div><span class="meta-chip" id="rulesMeta"></span></div>
+      <div class="info-strip"><span class="ico">✎</span><span>文件：<code>data/rules/LESSONS.md</code> · 修改方式：直接编辑 Markdown，或运行 <code>python src/growth.py --learn</code>。</span></div>
+      <div class="rules-grid" id="rulesGrid"></div>
+    </section>
+
+    <div class="foot-note">GSE 2026 · Lab1「会成长的个人助手」 · 电脑端可视化控制台 · 本地演示页面</div>
+  </main>
+</div>
+
+<!-- 审批弹窗 -->
+<div class="modal-mask hidden" id="approvalMask" role="dialog" aria-modal="true">
+  <div class="approval-modal">
+    <div class="am-top"><span class="am-badge">⚠ 需要你的确认</span><span class="am-step" id="modalStep"></span></div>
+    <div class="am-task" id="modalTask"></div>
+    <h3 class="am-q" id="modalQuestion"></h3>
+    <div class="am-preview" id="modalPreview"></div>
+    <div class="am-note">只有你明确确认后流程才会继续；点“取消”则不会执行对应动作，也不会归档。此审批绑定本次 request_id，不能被旧卡片重放。</div>
+    <div class="am-actions">
+      <button class="btn danger-ghost" id="btnCancel" onclick="answerConfirm('取消')">取消</button>
+      <button class="btn success" id="btnConfirm" onclick="answerConfirm('确认')">确认，继续流程</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STATUS = {submitted:"待处理", processing:"处理中", done:"已归档", cancelled:"已取消", expired:"已超时", partial:"已提交，未发送", failed:"办理失败", duplicate:"重复办理已拦截"};
+let STATE = null;
+let ACTIVE = "overview";
+let CURRENT_PENDING = null;
+let ANSWERING = false;
+let TOAST_T = null;
+let LAST_PENDING_KEY = "";
+const DEFAULT_STEPS = [
+  {name:"手机发起任务", detail:"从手机/控制台发起“办理奖学金申请”，写入共享 phone.json"},
+  {name:"邮箱收到通知", detail:"模拟 smail 收到教务处通知，并关联历史线程"},
+  {name:"检索资料 + 成长规则", detail:"个人资料库按相关性检索，命中成长规则并注入上下文"},
+  {name:"生成办理计划", detail:"模型整合通知、资料与规则，输出材料清单和关键字段"},
+  {name:"手机确认①：ehall 提交", detail:"展示 5 个关键字段与提交后果，等你明确确认"},
+  {name:"ehall 表单", detail:"第一次确认后才提交；取消/超时则不提交"},
+  {name:"邮件草稿 + 手机确认②：发送", detail:"展示收件人、主题、正文，第二次确认后才发送"},
+  {name:"结果归档", detail:"两次都确认并成功后写回 data/notes/办理归档.md，可被下次检索"}
+];
+const CAPS = [
+  {icon:"◈", tone:"tone-blue", name:"个人数据库", desc:"Markdown 切块 · 中文 bigram TF-IDF · SHA-256 增量索引 · 原文行号出处", tags:["带出处问答","自动重建索引"], metric:s=>`${s.notes_count} 篇资料`},
+  {icon:"✉", tone:"tone-violet", name:"smail 邮箱", desc:"模拟收件、历史线程关联、草稿；确认后发送；幂等状态机防重复处理/发送", tags:["模拟后端","幂等"], metric:s=>`已发送 ${s.sent_count} 封`},
+  {icon:"▣", tone:"tone-amber", name:"ehall 事务", desc:"SAFE / CONFIRM / HIGH_RISK 三级风险；退课、撤销等高风险操作始终拒绝自动执行", tags:["模拟后端","高风险拒绝"], metric:s=>`已提交 ${s.submitted_count} 次`},
+  {icon:"▯", tone:"tone-green", name:"手机看板", desc:"真实局域网 Web 服务，手机浏览器可发起任务、看进度、核对并完成两次独立确认", tags:["真 Web 服务","128-bit request_id"], metric:()=> "端口 8765"},
+  {icon:"✦", tone:"tone-pink", name:"能力组合 · 成长", desc:"八步主线共享上下文；纠正沉淀为可读可改的 Markdown 规则，归档写回后跨会话可检索", tags:["八步流程","归档写回"], metric:s=>`${s.rules_count} 条规则`}
+];
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function badge(status){ return `<span class="badge st-${esc(status||"submitted")}">${esc(STATUS[status] || status || "未知")}</span>`; }
+function fmtTime(v){ if(!v) return ""; const m=String(v).match(/(\d{2}:\d{2})(?::\d{2})?/); return m ? m[1] : String(v); }
+function fmtStamp(v){ if(!v) return ""; return String(v).replace("T"," ").slice(0,19); }
+function toast(msg, kind="info"){
+  const el=$("toast"); el.textContent=msg; el.className="toast on "+(kind||"");
+  clearTimeout(TOAST_T); TOAST_T=setTimeout(()=>el.classList.remove("on"), 2200);
+}
+
+function setView(name){
+  ACTIVE=name;
+  document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active", b.dataset.view===name));
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active", v.id==="view-"+name));
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+
+async function refresh(manual=false){
+  try{
+    const r=await fetch("/api/state", {cache:"no-store"});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    STATE=await r.json();
+    const pill=$("servicePill"); if(pill) pill.classList.remove("offline");
+    const st=$("serviceText"); if(st) st.textContent="本地服务在线";
+    renderAll();
+    if(manual) toast("数据已刷新", "ok");
+  }catch(e){
+    const pill=$("servicePill"); if(pill) pill.classList.add("offline");
+    const st=$("serviceText"); if(st) st.textContent="服务连接中断";
+    if(manual) toast("连接失败：请确认控制台服务仍在运行", "error");
+  }
+}
+
+function renderAll(){
+  if(!STATE) return;
+  renderStats(); renderCaps(); renderTasks(); renderEvents(); renderJob(); renderFlow(); renderData(); renderRules(); renderModal();
+}
+
+function renderStats(){
+  const s=STATE.stats;
+  $("statNotes").textContent=s.notes_count;
+  $("statRules").textContent=s.rules_count;
+  $("statSubmitted").textContent=s.submitted_count;
+  $("statSent").textContent=s.sent_count;
+}
+
+function renderCaps(){
+  const s=STATE.stats;
+  $("capGrid").innerHTML=CAPS.map(c=>`
+    <div class="cap">
+      <div class="cap-head">
+        <div class="cap-ic ${c.tone}">${c.icon}</div>
+        <div class="cap-name">${esc(c.name)}</div>
+        <div class="cap-metric">${esc(typeof c.metric==="function" ? c.metric(s) : c.metric)}</div>
+      </div>
+      <div class="cap-desc">${esc(c.desc)}</div>
+      <div class="cap-foot">${c.tags.map(t=>`<span class="mini-tag">${esc(t)}</span>`).join("")}</div>
+    </div>`).join("");
+}
+
+function renderTasks(){
+  const list=STATE.tasks || [];
+  const el=$("recentTasks");
+  if(!list.length){ el.innerHTML='<div class="empty">还没有任务。点「开始演示」，系统会自动发起一条。</div>'; return; }
+  el.innerHTML=list.slice(-6).reverse().map(t=>`
+    <div class="task-row">
+      <span class="task-id">${esc(t.id)}</span>
+      <div class="task-main"><div class="task-title">${esc(t.title)}</div><div class="task-sub">${esc(t.detail||"暂无详情")}</div></div>
+      ${badge(t.status)}
+      <span class="task-time">${esc(fmtStamp(t.created_at).slice(5,16))}</span>
+    </div>`).join("");
+}
+
+function renderEvents(){
+  const list=STATE.events || [];
+  $("eventCount").textContent=`共 ${list.length} 条`;
+  const el=$("eventFeed");
+  if(!list.length){ el.innerHTML='<div class="empty">暂无事件记录</div>'; return; }
+  el.innerHTML=list.slice(-14).reverse().map(e=>{
+    const text=String(e.text||"");
+    const cls=/确认|审批|答复|请求/.test(text)?"hot":(/归档|已完成|done|提交|发送/.test(text)?"ok":"");
+    const time=String(e.at||"").replace("T"," ");
+    const hm=time.slice(11,19) || time;
+    return `<div class="ev-row ${cls}"><span class="ev-dot"></span><div><div class="ev-time">${esc(hm)}</div><div class="ev-text">${esc(text)}</div></div></div>`;
+  }).join("");
+}
+
+function renderJob(){
+  const job=STATE.job || {status:"idle"};
+  const pendingCount=(STATE.pending_confirm||[]).length;
+  let label="待命", hint="点击“开始演示”，体验完整办事闭环。", pct=0, cls="", dot="";
+  if(job.status==="running"){
+    label="演示运行中"; cls="running"; dot="running"; pct=pendingCount?60:30;
+    hint=pendingCount ? "有审批正在等待你在弹窗中确认。" : "正在检索资料、生成办理计划或提交…";
+  }else if(job.status==="done"){
+    const out=job.outcome;
+    label = out==="done" ? "演示完成" : "演示结束";
+    dot= out==="done" ? "done" : "";
+    pct=100;
+    hint= out==="done" ? "两次确认完成，结果已归档。可在「流程推演」回看。" : `流程结束，最终状态：${STATUS[out]||out||"未知"}`;
+  }else if(job.status==="failed"){
+    label="运行失败"; dot="failed"; pct=100; hint=job.error || "查看服务端控制台日志。";
+  }
+  $("jobLabel").textContent=label;
+  $("jobHint").textContent=hint;
+  $("jobDot").className="jdot "+dot;
+  $("jobBar").style.width=pct+"%";
+  const running=job.status==="running";
+  document.querySelectorAll("[data-run]").forEach(b=>{ b.disabled=running; });
+}
+
+function renderFlow(){
+  const job=STATE.job||{};
+  const running=job.status==="running";
+  const run=running ? null : STATE.last_run;
+
+  $("flowMeta").innerHTML = running
+    ? `<span class="meta-chip">● 正在运行…</span>`
+    : (run ? `<span class="meta-chip">最近一次 · ${esc(run.mode||"")}</span><span class="meta-chip">${esc(fmtStamp(run.finished_at))}</span>${run.status==="done"?'<span class="meta-chip">已归档</span>':''}` : `<span class="meta-chip">尚未运行</span>`);
+
+  let notice="";
+  if(running){
+    notice=`<div class="run-banner"><span class="spinner"></span><span>流程正在运行中… ${ (STATE.pending_confirm||[]).length ? "请在弹窗中完成当前确认。" : "请稍候，确认卡片会自动弹出。" }</span></div>`;
+  }else if(job.status==="failed"){
+    notice=`<div class="run-banner error"><span>⚠</span><span>流程异常：${esc(job.error||"未知错误")}</span></div>`;
+  }else if(run && run.status && run.status!=="done"){
+    notice=`<div class="run-banner error" style="background:#fff8ec;border-color:#f2d9ae;color:#935f16"><span>ⓘ</span><span>最近一次流程最终状态：${esc(STATUS[run.status]||run.status)}。没有归档，可在下一次演示中重新走完整闭环。</span></div>`;
+  }
+  $("runNotice").innerHTML=notice;
+
+  const steps = (run && Array.isArray(run.steps) && run.steps.length) ? run.steps : DEFAULT_STEPS;
+  const hasReal = !!(run && run.steps && run.steps.length);
+  $("stepCount").textContent = hasReal ? `${steps.length} 步 · 最近一次` : "流程示例 · 尚未运行";
+  $("stepper").innerHTML=steps.map((s,i)=>{
+    let cls="step"+(hasReal?" done":" placeholder");
+    if(hasReal){
+      const d=String(s.detail||"");
+      if(/未确认|未发送|未归档|拒绝|取消|超时|失败|未发起|未进入/.test(d)) cls="step warn";
+      if(run.status!=="done" && i===steps.length-1 && /未归档/.test(d)) cls="step warn";
+    }
+    return `<div class="${cls}">
+      <div class="step-num">${hasReal ? (cls.includes("warn") ? "!" : "✓") : (i+1)}</div>
+      <div class="step-body"><div class="step-name">${esc(s.name||"")}</div><div class="step-detail">${esc(s.detail||"")}</div></div>
+    </div>`;
+  }).join("");
+
+  const plan=run && run.plan ? run.plan : "";
+  const box=$("planBox");
+  if(plan){
+    box.className="plan-box"; box.textContent=plan;
+    $("planMeta").textContent = run.mode || "";
+  }else{
+    box.className="plan-box empty";
+    box.textContent = running ? "正在生成办理计划，请稍候…" : "还没有运行结果。点击总览页的“开始演示”。";
+    $("planMeta").textContent="";
+  }
+}
+
+function renderData(){
+  const notes=STATE.notes||[];
+  $("notesGrid").innerHTML = notes.length ? notes.map((n,i)=>`
+    <details class="note-card" ${i===0?"open":""}>
+      <summary><span class="note-ico">${n.name.includes("归档")?"✓":"▤"}</span><div><div class="note-title">${esc(n.title)}</div><div class="note-meta">${esc(n.name)} · ${n.chars} 字 · ${n.lines} 行</div></div></summary>
+      <pre class="note-content">${esc(n.content)}</pre>
+    </details>`).join("") : '<div class="empty">data/notes 下暂无资料</div>';
+
+  const m=STATE.mail||{};
+  $("mailStats").innerHTML=[
+    ["全部",m.total??0],["已处理",m.processed??0],["草稿",m.drafts??0],["已发送",m.sent??0]
+  ].map(([k,v])=>`<div class="mini-stat"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("") ;
+  const ar=STATE.archive||{};
+  $("archiveLine").innerHTML = ar.exists
+    ? `<span>✓</span><span>办理归档已生成：<b>办理归档.md</b> · ${ar.chars} 字 / ${ar.lines} 行，可被个人数据库检索并标注出处</span>`
+    : `<span>○</span><span>还没有办理归档：完成一次两次确认的流程后会自动写入。</span>`;
+
+  const e=STATE.ehall||{};
+  $("ehallCount").textContent=`${e.submitted_count||0} 条提交记录`;
+  $("ehallPanel").innerHTML=(e.submitted||[]).length ? e.submitted.slice().reverse().map(r=>`
+    <div class="record">
+      <div class="record-title">${esc(r.task||"ehall 事务")}<span>${esc(fmtStamp(r.submitted_at))}</span></div>
+      <div class="field-grid">${Object.entries(r.fields||{}).map(([k,v])=>`<div><b>${esc(k)}</b>：${esc(v)}</div>`).join("")}</div>
+    </div>`).join("") : '<div class="empty">暂无已提交记录</div>';
+}
+
+function renderRules(){
+  const rules=STATE.rules||[];
+  $("rulesMeta").textContent=`${rules.length} 条生效规则`;
+  $("rulesGrid").innerHTML = rules.length ? rules.map(r=>`
+    <div class="rule-card">
+      <div class="rule-top"><span class="rid">${esc(r.rid)}</span><span class="rule-scene">${esc(r.scene||"")}</span></div>
+      <div class="rule-text">${esc(r.rule||"")}</div>
+      <div class="rule-kw">${(r.keywords||[]).map(k=>`<span class="kw">${esc(k)}</span>`).join("")}</div>
+      <div class="rule-src">来源：${esc(r.source||"用户纠正")}</div>
+    </div>`).join("") : '<div class="panel"><div class="empty">暂无成长规则</div></div>';
+}
+
+function previewHtml(text){
+  return String(text||"").split(/\r?\n/).filter(l=>l.trim().length).map(line=>{
+    if(/^【/.test(line)) return `<div class="pv-head">${esc(line)}</div>`;
+    const m=line.match(/^\s*(\S{1,20}?)\s*[：:]\s*(.*)$/);
+    if(m && m[2]) return `<div class="pv-row"><span class="pv-k">${esc(m[1])}</span><span class="pv-v">${esc(m[2])}</span></div>`;
+    return `<div class="pv-line">${esc(line)}</div>`;
+  }).join("");
+}
+
+function renderModal(){
+  const list=STATE.pending_confirm||[];
+  const mask=$("approvalMask");
+  if(!list.length){
+    mask.classList.add("hidden");
+    CURRENT_PENDING=null; LAST_PENDING_KEY="";
+    return;
+  }
+  const key=list.map(x=>x.request_id).join(",");
+  const c=list[0];
+  CURRENT_PENDING=c;
+  mask.classList.remove("hidden");
+  const isMail=/邮件/.test(c.question||"");
+  $("modalStep").textContent=isMail ? "审批 ② / ② · 发送邮件" : "审批 ① / ② · 提交表单";
+  $("modalTask").textContent=`任务 ${c.task_id||""}`;
+  $("modalQuestion").textContent=c.question||"请确认是否继续";
+  $("modalPreview").innerHTML=previewHtml(c.preview||"");
+  if(key!==LAST_PENDING_KEY && LAST_PENDING_KEY!=="") toast("有新的审批等待你确认", "ok");
+  LAST_PENDING_KEY=key;
+}
+
+async function startRun(useLLM){
+  if(STATE && STATE.job && STATE.job.status==="running"){ toast("已有演示正在运行"); return; }
+  try{
+    const r=await fetch("/api/run", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({use_llm:!!useLLM})});
+    const d=await r.json();
+    if(!r.ok || !d.ok){ toast(d.message||"启动失败", "error"); return; }
+    toast("演示已开始，请稍候…", "ok");
+    setView("flow");
+    await refresh();
+  }catch(e){ toast("请求失败：请确认控制台服务仍在运行", "error"); }
+}
+
+async function answerConfirm(opt){
+  if(!CURRENT_PENDING || ANSWERING) return;
+  ANSWERING=true;
+  const b1=$("btnConfirm"), b2=$("btnCancel"); b1.disabled=true; b2.disabled=true;
+  try{
+    const r=await fetch("/api/confirm", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({task_id:CURRENT_PENDING.task_id,request_id:CURRENT_PENDING.request_id,answer:opt})});
+    const d=await r.json();
+    if(r.ok && d.ok) toast(opt==="确认" ? "已确认，流程继续…" : "已取消该操作", opt==="确认"?"ok":"");
+    else toast("审批已失效，请重新核对当前页面", "error");
+  }catch(e){ toast("网络异常，未能提交审批", "error"); }
+  finally{ ANSWERING=false; b1.disabled=false; b2.disabled=false; await refresh(); }
+}
+
+/* 导航 + 初始轮询 */
+document.addEventListener("DOMContentLoaded", ()=>{
+  document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click", ()=>setView(b.dataset.view)));
+  let pollTimer=null;
+  const poll=async ()=>{
+    await refresh();
+    const running=STATE && STATE.job && STATE.job.status==="running";
+    clearTimeout(pollTimer);
+    pollTimer=setTimeout(poll, running ? 1100 : 4500);
+  };
+  poll();
+});
+</script>
+</body>
+</html>

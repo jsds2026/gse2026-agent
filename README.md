@@ -23,6 +23,7 @@
   - `llm.py` 统一模型调用；`personal_db.py` / `personal_assistant.py` 个人数据库
   - `mock_smail.py` / `mail_assistant.py` 邮箱；`mock_ehall.py` 事务
   - `phone_gateway.py` 手机端状态网关；`phone_server.py` **手机可访问的局域网 Web 看板**
+  - `lab_console.py` + `lab_console_ui.html` **电脑端 Lab1 可视化控制台**（本地网站，端口 8787）
   - `growth.py` 成长规则；`workflow.py` 跨工具完整流程
   - **Lab2**：`research_workspace.py` 求解状态；`context_engineering.py` 预算内选材；
     `deep_research.py` effort 主循环与搜索树；`eval_lab2.py` 三档对照与盲评
@@ -30,18 +31,37 @@
 - `data/` —— 个人资料、成长规则、运行产物（索引/状态/归档已 gitignore）
 - `outputs/` —— 运行日志、截图、演示产物（不进 Git）
 - `start_phone.bat` —— 双击启动手机看板；`手机看板连接说明.txt` —— 连接步骤与排错
+- `start_lab_console.bat` —— 双击启动电脑端 Lab1 可视化控制台并自动打开浏览器
 
 ## 快速运行
 
 ```powershell
 cd D:\AI\gse2026-agent
 .\.venv\Scripts\python.exe src/workflow.py --wait-phone --reset-backends   # Lab1 完整流程（演示主干，依次等手机两次确认）
+.\.venv\Scripts\python.exe src/lab_console.py                              # 电脑端 Lab1 可视化控制台（自动开浏览器）
 .\.venv\Scripts\python.exe src/personal_assistant.py "我的学号是多少？"
 .\.venv\Scripts\python.exe tests/test_workflow.py                          # 跑测试
 .\.venv\Scripts\python.exe src/deep_research.py --effort=high "你的问题"    # Lab2 深度研究
 .\.venv\Scripts\python.exe src/eval_lab2.py --tasks 1                      # Lab2 三档对照（含盲评）
 .\.venv\Scripts\python.exe tests/test_lab2.py                              # Lab2 测试（不花 token）
 ```
+
+## 电脑端 Lab1 可视化控制台（推荐先用这个看）
+
+双击 `start_lab_console.bat`，或在项目根目录运行：
+
+```powershell
+.\.venv\Scripts\python.exe src\lab_console.py
+```
+
+浏览器会自动打开 `http://127.0.0.1:8787`。这是**只监听本机**的桌面可视化网站，包含：
+
+- **总览**：五项能力地图、资料/规则/ehall/邮件统计、最近任务、实时时间线；
+- **一键演示**：`开始演示`（真实 DeepSeek）或 `快速演示`（不调用模型），在网页中完成**两次独立审批**，自动展示八步流程与办理计划；
+- **数据与产物**：只读查看 Markdown 资料库、模拟邮箱/ehall 状态、归档文件；
+- **成长规则**：以卡片展示可读可改的规则和命中词。
+
+> 控制台只绑 `127.0.0.1:8787`，不对局域网/公网开放；手机真实审批仍用 `phone_server.py`（8765），两者共用同一份 `data/mock` 状态，不要同时各跑一个流程。
 
 ## 手机看板（Lab1 第 4 项「手机端联动」）
 
