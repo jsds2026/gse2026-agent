@@ -116,11 +116,13 @@ def blind_compare(problem: str, answers: dict[str, str], *, seed: int = 0, llm_f
 
 def run_eval(*, tasks: list[str] | None = None, efforts: list[str] | None = None,
              do_blind: bool = True, verbose: bool = True, llm_fn=chat,
-             on_effort=None) -> dict:
+             on_effort=None, save_dir: str | Path | None = None) -> dict:
     """跑完整对照评估。
 
     on_effort: 可选回调 on_effort(problem, effort, task_id)，每档开始前调用，
                方便外部做进度展示或状态切换。
+    save_dir: 可选结果保存目录；默认真实评估写 outputs/。
+              测试用假模型时必须传临时目录，避免把合成数据混入真实评估产物。
     """
     tasks = tasks or TASKS
     efforts = efforts or ["direct", "low", "high"]
@@ -184,8 +186,9 @@ def run_eval(*, tasks: list[str] | None = None, efforts: list[str] | None = None
               "efforts": efforts, "rubric": [f"{n}：{d}" for n, d in RUBRIC],
               "records": records, "summary": summary}
 
-    EVAL_DIR.mkdir(parents=True, exist_ok=True)
-    out = EVAL_DIR / f"lab2-eval-{stamp}.json"
+    out_dir = Path(save_dir) if save_dir is not None else EVAL_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"lab2-eval-{stamp}.json"
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     result["saved_to"] = str(out)
     if verbose:

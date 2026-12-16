@@ -4,8 +4,9 @@
 
 ## 当前进度
 
-- ✅ **Lab 1「会成长的个人助手」：五项基础能力 + 成长机制全部实现**，详见 [`docs/LAB1-完整实现.md`](docs/LAB1-完整实现.md)
-  - 手机端联动是真 Web 服务，手机浏览器可直接访问（见下方「手机看板」）
+- ✅ **Lab 1「会成长的个人助手」：核心闭环已实现**（个人数据库、模拟邮箱、模拟 ehall、真实局域网手机看板、能力组合与成长规则），详见 [`docs/LAB1-完整实现.md`](docs/LAB1-完整实现.md)
+  - 手机端联动是真 Web 服务，手机浏览器可直接访问；目前支持发起任务、查看进度和**两次独立确认**（见下方「手机看板」）
+  - ⚠️ 尚未实现的一处：官方要求里的**手机端直接编辑草稿**还没有接到看板
 - ✅ **Lab 2「Deeper Research」：effort 三档 + 搜索树 + 上下文工程 + 评估对照已实现**，详见 [`docs/LAB2-深度研究.md`](docs/LAB2-深度研究.md)
   - 实测 direct 7.3 / low 8.2 / high 8.8 分，盲评胜者 high
 - ⬜ Lab 3：蒸馏你自己（待开始）
@@ -32,7 +33,7 @@
 
 ```powershell
 cd D:\AI\gse2026-agent
-.\.venv\Scripts\python.exe src/workflow.py --wait-phone --reset-backends   # Lab1 完整流程（演示主干，等手机确认）
+.\.venv\Scripts\python.exe src/workflow.py --wait-phone --reset-backends   # Lab1 完整流程（演示主干，依次等手机两次确认）
 .\.venv\Scripts\python.exe src/personal_assistant.py "我的学号是多少？"
 .\.venv\Scripts\python.exe tests/test_workflow.py                          # 跑测试
 .\.venv\Scripts\python.exe src/deep_research.py --effort=high "你的问题"    # Lab2 深度研究
@@ -42,7 +43,7 @@ cd D:\AI\gse2026-agent
 
 ## 手机看板（Lab1 第 4 项「手机端联动」）
 
-手机和电脑连同一 WiFi（或电脑连手机热点），电脑上双击 `start_phone.bat`，手机浏览器打开终端打印的地址即可。
+手机和电脑连同一 WiFi（或电脑连手机热点），电脑上双击 `start_phone.bat`，手机浏览器打开终端打印的地址即可。手机看板不依赖某个桌面聊天窗口，但需要电脑上的 `phone_server.py` 进程保持运行；关闭服务或运行它的终端后手机就无法继续访问/确认。
 
 ```powershell
 .\.venv\Scripts\python.exe src/phone_server.py           # 默认 8765 端口
@@ -56,7 +57,14 @@ netsh advfirewall firewall add rule name="GSE Phone Board" dir=in action=allow p
 netsh advfirewall firewall set rule name="python.exe" new enable=no
 ```
 
-手机上能：发起任务、查看进度与时间线、对高风险操作点"确认/取消"。数据与电脑端共用 `data/mock/phone.json`，实时同步。
+手机上能：发起任务、查看进度与时间线、对操作点"确认/取消"。涉及提交和发送时，看板会依次弹出**两张独立审批卡**：
+
+1. **ehall 提交**：展示学号、姓名、成绩单、导师推荐信、申请类型及后果，确认后才提交。
+2. **邮件发送**：展示收件人、主题、正文草稿，确认后才发送。
+
+两次都确认才会归档；第一次取消或超时，不提交也不发送；第一次确认、第二次取消或超时，表单已提交但邮件未发送（看板状态 `partial`）。审批请求绑定 `request_id`，过期或旧的卡片不能重放。当前限制：手机端还不能直接编辑邮件草稿，发送前核对的是模型生成的草稿。
+
+数据与电脑端共用 `data/mock/phone.json`，实时同步。
 
 > 服务监听全网卡，仅在可信局域网下使用。详细步骤见 `手机看板连接说明.txt`，演示用法见 `docs/DEMO-演示脚本.md`。
 
@@ -66,5 +74,5 @@ Python 隔离环境 `.venv`（httpx + python-dotenv）；`.env` 存放模型 API
 
 ## 说明
 
-- 邮件 / ehall 目前为可插拔的模拟实现，拿到真实权限后替换对应模块即可。手机端是真实的 Web 服务。
+- 邮件 / ehall 目前为可插拔的模拟实现，拿到真实权限后替换对应模块即可。手机端是真实的局域网 Web 服务，但仍需要电脑上的服务进程与流程进程运行。
 - 所有个人资料均为虚构样例；真实敏感信息请放 `data/raw/`（已 gitignore），不要进公开仓库。

@@ -69,7 +69,7 @@ HTML = """<!DOCTYPE html>
 </head>
 <body>
   <h1>个人助手 · 手机看板</h1>
-  <div class="sub">Lab1 手机端联动 · 每 4 秒自动刷新</div>
+  <div class="sub">Lab1 模拟办事 · 分步审批 · 每 4 秒自动刷新</div>
 
   <div id="confirmBox"></div>
 
@@ -96,7 +96,7 @@ HTML = """<!DOCTYPE html>
   <div id="toast" class="toast"></div>
 
 <script>
-const STATUS = {submitted:"已提交", processing:"处理中", done:"已完成"};
+const STATUS = {submitted:"待处理", processing:"处理中", done:"已归档", cancelled:"已取消", expired:"已超时", partial:"已提交，未发送", failed:"办理失败", duplicate:"重复办理已拦截"};
 
 function toast(msg){
   const el = document.getElementById("toast");
@@ -122,11 +122,12 @@ function renderConfirm(list){
   if(!list.length){ box.innerHTML = ""; return; }
   box.innerHTML = list.map(c => `
     <div class="card confirm">
-      <div class="q">⚠️ 待确认：${esc(c.question)}</div>
+      <div class="q">⚠️ ${esc(c.task_id)} · ${esc(c.question)}</div>
+      <div style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0">${esc(c.preview||"")}</div>
       <div class="row">
         ${(c.options||["确认","取消"]).map(o =>
           `<button class="${o.indexOf("确认")>=0||o.indexOf("同意")>=0 ? "ok":"ghost"}"
-             onclick="answer('${esc(c.task_id)}','${esc(o)}')">${esc(o)}</button>`).join("")}
+             onclick="answer('${esc(c.task_id)}','${esc(c.request_id)}','${esc(o)}')">${esc(o)}</button>`).join("")}
       </div>
     </div>`).join("");
 }
@@ -159,10 +160,13 @@ async function submitTask(){
   toast("已发起"); refresh();
 }
 
-async function answer(taskId, opt){
-  await fetch("/api/confirm", {method:"POST", headers:{"Content-Type":"application/json"},
-                              body:JSON.stringify({task_id:taskId, answer:opt})});
-  toast("已答复：" + opt); refresh();
+async function answer(taskId, requestId, opt){
+  try {
+    const r = await fetch("/api/confirm", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({task_id:taskId, request_id:requestId, answer:opt})});
+    toast(r.ok ? "已答复：" + opt : "审批已失效，请重新核对");
+  } catch(e) { toast("未能核实答复，请检查时间线"); }
+  await refresh();
 }
 
 refresh();
@@ -237,10 +241,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/confirm":
             task_id = (data.get("task_id") or "").strip()
             answer = (data.get("answer") or "").strip()
-            if not task_id or not answer:
+            request_id = data.get("request_id")
+            if not task_id or not answer or not request_id:
                 return self._json({"ok": False, "reason": "missing_fields"}, 400)
-            res = gw.answer_confirm(task_id, answer)
-            return self._json(res if isinstance(res, dict) else {"ok": True})
+            res = gw.answer_confirm(task_id, answer, request_id)
+            return self._json(res, 200 if res["ok"] else 409)
         return self._json({"error": "not found"}, 404)
 
 

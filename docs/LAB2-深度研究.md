@@ -112,7 +112,9 @@ if improved:
 ## 3. 评估结果（真实运行）
 
 命令：`.venv/Scripts/python.exe src/eval_lab2.py --tasks 1`
-结果文件：`outputs/lab2-eval-<时间戳>.json`
+**真实结果原文（唯一）**：`outputs/lab2-eval-20261215-145949.json`
+
+> ⚠️ `outputs/_test-fixtures/fake-model/` 里的 13 个 JSON 是 `tests/test_lab2.py` 用假模型生成的测试产物，**不是实验数据**。2026-12-16 起测试已改为只写系统临时目录，不再污染 `outputs/`。
 
 ### 任务
 
@@ -214,4 +216,5 @@ cd D:\AI\gse2026-agent
 | `src/eval_lab2.py` | 三档对照、盲评、改进/退步识别、报告 |
 | `tests/test_lab2.py` | 62 项断言，全假模型 |
 | `data/research/` | 每个任务的 workspace.json（运行产物，已 gitignore） |
-| `outputs/lab2-eval-*.json` | 评估原始结果（运行产物） |
+| `outputs/lab2-eval-20261215-145949.json` | 唯一一次真实三档评估的原始结果（运行产物，汇报引用此文件） |
+| `outputs/_test-fixtures/fake-model/` | 已隔离的假模型测试产物，**不可当实验数据** |

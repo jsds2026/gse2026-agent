@@ -7,8 +7,11 @@
 - 中断后能 resume 接着跑
 - direct 档只求解一次
 """
+import atexit
 import json
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,6 +22,10 @@ from research_workspace import Workspace, RESEARCH_DIR
 from llm import LLMResult
 
 PASS = FAIL = 0
+
+# 假模型测试结果只写系统临时目录，绝不写进真实的 outputs/
+TEST_EVAL_DIR = Path(tempfile.mkdtemp(prefix="gse-test-lab2-"))
+atexit.register(shutil.rmtree, TEST_EVAL_DIR, True)
 
 
 def check(name: str, cond: bool, extra: str = ""):
@@ -253,7 +260,8 @@ check("答案不足两份时跳过", "skipped" in b2, str(b2))
 fake = EvalFakeLLM({"direct": 8.0, "low": 7.0, "high": 6.0})
 res = run_eval(tasks=["退步测试问题"], efforts=["direct", "low", "high"],
                do_blind=False, verbose=False, llm_fn=fake,
-               on_effort=lambda p, e, t: setattr(fake, "current_effort", e))
+               on_effort=lambda p, e, t: setattr(fake, "current_effort", e),
+               save_dir=TEST_EVAL_DIR)
 s = res["summary"]
 check("识别出退步", s["regressed"] >= 1, str(s))
 check("退步数等于 2", s["regressed"] == 2, str(s["regressed"]))
@@ -267,7 +275,8 @@ check("报告里出现退步警告", "退步" in text and "更贵却更差" in t
 fake = EvalFakeLLM({"direct": 5.0, "low": 6.0, "high": 7.5})
 res = run_eval(tasks=["改进测试问题"], efforts=["direct", "low", "high"],
                do_blind=False, verbose=False, llm_fn=fake,
-               on_effort=lambda p, e, t: setattr(fake, "current_effort", e))
+               on_effort=lambda p, e, t: setattr(fake, "current_effort", e),
+               save_dir=TEST_EVAL_DIR)
 s = res["summary"]
 check("识别出改进", s["improved"] == 2, str(s))
 check("无退步", s["regressed"] == 0, str(s["regressed"]))
